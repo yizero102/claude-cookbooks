@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Skills Workspace Deep-Dive</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f7f9fc;
+      --bg-dark: #0b182d;
+      --text-light: #12263a;
+      --text-dark: #e6eef7;
+      --accent: #0066cc;
+      --muted: #6c757d;
+      --border: rgba(0,0,0,0.08);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.6;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg-light);
+      color: var(--text-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      body {
+        background: var(--bg-dark);
+        color: var(--text-dark);
+      }
+
+      header, nav {
+        background: rgba(15, 32, 56, 0.85);
+        box-shadow: 0 12px 28px rgba(5, 14, 31, 0.45);
+      }
+
+      .card {
+        background: rgba(16, 28, 46, 0.85);
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+
+      a { color: #6aa8ff; }
+    }
+
+    header {
+      background: #0f1f39;
+      color: #fefefe;
+      padding: 48px 32px;
+      display: grid;
+      gap: 16px;
+      box-shadow: 0 12px 32px rgba(4, 12, 28, 0.4);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: clamp(2rem, 3vw, 2.8rem);
+      letter-spacing: 0.02em;
+    }
+
+    header p {
+      margin: 0;
+      max-width: 720px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    nav {
+      overflow-x: auto;
+      white-space: nowrap;
+      display: flex;
+      gap: 16px;
+      padding: 8px 0 0;
+    }
+
+    nav a {
+      color: rgba(255, 255, 255, 0.9);
+      text-decoration: none;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      transition: transform 0.2s ease, background 0.2s ease;
+      font-size: 0.95rem;
+    }
+
+    nav a:hover,
+    nav a:focus {
+      background: rgba(0, 102, 204, 0.85);
+      transform: translateY(-2px);
+    }
+
+    main {
+      padding: 48px clamp(16px, 6vw, 72px) 64px;
+      display: grid;
+      gap: 32px;
+    }
+
+    section {
+      display: grid;
+      gap: 16px;
+    }
+
+    h2, h3, h4 {
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-size: clamp(1.6rem, 2.5vw, 2.2rem);
+    }
+
+    h3 {
+      font-size: clamp(1.3rem, 2vw, 1.6rem);
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 20px;
+      padding: clamp(20px, 2.25vw, 28px);
+      box-shadow: 0 18px 36px rgba(15, 28, 55, 0.12);
+      border: 1px solid var(--border);
+    }
+
+    p {
+      margin: 0;
+    }
+
+    ul, ol {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-radius: 16px;
+      overflow: hidden;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+      text-align: left;
+    }
+
+    th {
+      background: rgba(0, 102, 204, 0.12);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    tbody tr:nth-child(odd) {
+      background: rgba(0, 0, 0, 0.02);
+    }
+
+    .grid {
+      display: grid;
+      gap: 16px;
+    }
+
+    @media (min-width: 900px) {
+      .grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    footer {
+      padding: 32px clamp(16px, 6vw, 72px) 48px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Claude Skills Workspace Deep-Dive</h1>
+    <p>Comprehensive research briefing on the Claude cookbooks <code>skills/</code> workspace: architecture, domain-specific skill bundles, runtime helpers, data assets, and operational practices for deploying Skills in production workflows.</p>
+    <nav>
+      <a href="#executive-summary">Executive Summary</a>
+      <a href="#overview">Skills Landscape</a>
+      <a href="#built-in">Built-in Skills</a>
+      <a href="#custom-skills">Custom Skill Profiles</a>
+      <a href="#runtime">Runtime Utilities</a>
+      <a href="#learning">Learning Assets</a>
+      <a href="#data-assets">Data & Assets</a>
+      <a href="#operations">Operational Guidance</a>
+      <a href="#observations">Observations</a>
+      <a href="#cheat-sheet">Cheat Sheet</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="executive-summary" class="card">
+      <h2>Executive Summary</h2>
+      <p>The <code>skills/</code> workspace in the Claude cookbooks repository functions as a production-minded lab for mastering the Skills platform. It blends progressive notebooks, reusable Python helpers, finance-oriented custom skill manifests, beta API guidance, and realistic datasets. These assets together illustrate how to assemble, validate, publish, iterate, and compose both Anthropic-hosted and organization-specific skills inside live business workflows.</p>
+    </section>
+
+    <section id="overview" class="card">
+      <h2>Skills Landscape Overview</h2>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Purpose</th>
+              <th>Key Artifacts</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Learning path</td>
+              <td>Guided notebooks that incrementally introduce Skills capabilities.</td>
+              <td><code>notebooks/01_skills_introduction.ipynb</code>, <code>02_skills_financial_applications.ipynb</code>, <code>03_skills_custom_development.ipynb</code></td>
+            </tr>
+            <tr>
+              <td>Custom skills</td>
+              <td>Opinionated skill bundles ready for upload.</td>
+              <td><code>custom_skills/analyzing-financial-statements/</code>, <code>applying-brand-guidelines/</code>, <code>creating-financial-models/</code></td>
+            </tr>
+            <tr>
+              <td>Runtime helpers</td>
+              <td>Programmatic management of Skills and Files API.</td>
+              <td><code>skill_utils.py</code>, <code>file_utils.py</code></td>
+            </tr>
+            <tr>
+              <td>Data assets</td>
+              <td>High-quality sample inputs for demonstrations and testing.</td>
+              <td>CSV/JSON datasets in <code>sample_data/</code></td>
+            </tr>
+            <tr>
+              <td>Reference material</td>
+              <td>Quick-start instructions, troubleshooting notes, conceptual diagrams.</td>
+              <td><code>README.md</code>, <code>CLAUDE.md</code>, <code>assets/*.png</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="tagline">Finance automation is the headline domain, but the architecture generalizes to other enterprise verticals.</p>
+    </section>
+
+    <section id="built-in" class="card">
+      <h2>Built-in Skills Integration</h2>
+      <p>The README enumerates four Anthropic-provided skills that pair seamlessly with custom skills through the <code>container</code> parameter on <code>client.beta.messages.create</code>:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>ID</th>
+            <th>Core Usage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Excel</td>
+            <td><code>xlsx</code></td>
+            <td>Spreadsheet generation with formulas, tables, charts, and pivot tables.</td>
+          </tr>
+          <tr>
+            <td>PowerPoint</td>
+            <td><code>pptx</code></td>
+            <td>Slide creation with templated layouts and branded color palettes.</td>
+          </tr>
+          <tr>
+            <td>PDF</td>
+            <td><code>pdf</code></td>
+            <td>Narrative report generation with structured sections, tables, and typography.</td>
+          </tr>
+          <tr>
+            <td>Word</td>
+            <td><code>docx</code></td>
+            <td>Rich text documents with headings, styles, and calibrated body copy.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>These built-in capabilities are routinely composed with custom skills (e.g., financial analysis + Excel output) to automate multi-format deliverables.</p>
+    </section>
+
+    <section id="custom-skills" class="card">
+      <h2>Custom Skill Deep Dives</h2>
+      <div class="grid">
+        <article>
+          <h3>Analyzing Financial Statements</h3>
+          <p><strong>Path:</strong> <code>custom_skills/analyzing-financial-statements/</code></p>
+          <ul>
+            <li><strong>Goal:</strong> Provide a comprehensive ratio calculator spanning profitability, liquidity, leverage, efficiency, valuation, and per-share metrics.</li>
+            <li><strong>Inputs:</strong> Accepts CSV, JSON, Excel, or textual financials (income statement, balance sheet, cash flow).</li>
+            <li><strong>Outputs:</strong> Ratios with benchmarks, trend commentary, interpretations, and optional Excel exports.</li>
+            <li><strong>Implementation hooks:</strong> References <code>scripts/calculate_ratios.py</code> and <code>scripts/interpret_ratios.py</code> for execution logic (expected to live alongside <code>SKILL.md</code> on upload).</li>
+            <li><strong>Practices:</strong> Emphasizes data completeness checks, context-aware interpretation, and anomaly detection.</li>
+          </ul>
+        </article>
+
+        <article>
+          <h3>Applying Brand Guidelines</h3>
+          <p><strong>Path:</strong> <code>custom_skills/applying-brand-guidelines/</code></p>
+          <ul>
+            <li><strong>Goal:</strong> Enforce Acme Corporation's visual identity across all generated files.</li>
+            <li><strong>Brand system:</strong> Specifies color palette (Acme Blue <code>#0066CC</code>, Navy <code>#003366</code>, secondary tones), font hierarchy (Segoe UI family), and logo usage rules.</li>
+            <li><strong>Document standards:</strong> Tailored guidance for PowerPoint (slide templates, bullet limits, chart colors), Excel (header styling, alternating rows), and PDF (header/footer structure, margins).</li>
+            <li><strong>Voice & content:</strong> Approved tone, sample phrases, numeric formatting, and prohibited elements.</li>
+            <li><strong>Automation hooks:</strong> Points to <code>apply_brand.py</code> and <code>validate_brand.py</code> for applying and auditing formatting.</li>
+          </ul>
+        </article>
+
+        <article>
+          <h3>Creating Financial Models</h3>
+          <p><strong>Path:</strong> <code>custom_skills/creating-financial-models/</code></p>
+          <ul>
+            <li><strong>Goal:</strong> Deliver an advanced modeling suite covering DCF valuation, sensitivity tables, Monte Carlo simulations, and scenario planning.</li>
+            <li><strong>Supported analyses:</strong> Enterprise valuation with WACC, tornado charts and break-even analysis, probabilistic simulations (1k–10k runs with correlations), and probability-weighted scenario trees.</li>
+            <li><strong>Model coverage:</strong> Corporate valuation, project finance, M&amp;A, and LBO structures.</li>
+            <li><strong>Quality gates:</strong> Automated balance checks, cash-flow reconciliation, circular reference resolution, simulation sanity checks.</li>
+            <li><strong>Scripts:</strong> References <code>dcf_model.py</code> and <code>sensitivity_analysis.py</code> for computational engines.</li>
+            <li><strong>Risk framing:</strong> Highlights assumption discipline, complementary valuation methods, and regulatory awareness.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="runtime" class="card">
+      <h2>Runtime Utilities</h2>
+      <div class="grid two">
+        <article>
+          <h3><code>skill_utils.py</code></h3>
+          <ul>
+            <li><strong>Creation & publishing:</strong> <code>create_skill</code> validates directories, uploads via <code>files_from_dir</code>, and returns metadata (ID, version, timestamps).</li>
+            <li><strong>Discovery:</strong> <code>list_custom_skills</code> enumerates custom skills, while <code>print_skill_summary</code> formats human-readable output.</li>
+            <li><strong>Version control:</strong> <code>get_skill_version</code>, <code>create_skill_version</code>, and <code>list_skill_versions</code> expose version metadata for audits and rollbacks.</li>
+            <li><strong>Deletion:</strong> <code>delete_skill</code> supports cascading version removal before deleting the skill.</li>
+            <li><strong>Testing harness:</strong> <code>test_skill</code> assembles containers with custom and Anthropic skills plus the <code>code_execution_20250825</code> tool and required beta headers.</li>
+            <li><strong>Validation:</strong> <code>validate_skill_directory</code> checks structure, front matter fields, file counts, and ensures bundles stay under 8 MB.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><code>file_utils.py</code></h3>
+          <ul>
+            <li><strong>Extraction:</strong> <code>extract_file_ids</code> walks <code>bash_code_execution_tool_result</code> blocks and legacy <code>tool_result</code>s to gather unique file IDs.</li>
+            <li><strong>Download:</strong> <code>download_file</code> and <code>download_all_files</code> handle binary writes, optional overwrites, and metadata-driven filenames.</li>
+            <li><strong>Metadata:</strong> <code>get_file_info</code> surfaces <code>filename</code>, <code>size_bytes</code>, MIME type, and timestamps.</li>
+            <li><strong>Operator UX:</strong> <code>print_download_summary</code> reports success/failure counts and aggregate file sizes, aligning with notebook guidance.</li>
+            <li><strong>Beta nuances:</strong> Enforces use of <code>.read()</code> on download responses and <code>size_bytes</code> on metadata, mirroring the CLAUDE guide.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="learning" class="card">
+      <h2>Learning Assets & Progressive Disclosure</h2>
+      <ul>
+        <li><strong>Notebook 1 – Introduction:</strong> Covers SDK setup, beta header configuration, Excel/PowerPoint/PDF generation, and the progressive disclosure strategy of loading skills on demand.</li>
+        <li><strong>Notebook 2 – Financial Applications:</strong> Demonstrates finance reporting workflows (dashboards, portfolio analyses) and multi-format pipelines (CSV → Excel → PPTX → PDF) while discussing token efficiency tactics.</li>
+        <li><strong>Notebook 3 – Custom Development:</strong> Walks through building the ratio calculator, brand guidelines enforcer, and financial modeling suite, incorporating best practices and security considerations.</li>
+      </ul>
+      <p class="tagline">The CLAUDE guide notes that notebooks 2 and 3 are works in progress yet prioritized, signaling ongoing expansion of the curriculum.</p>
+    </section>
+
+    <section id="data-assets" class="card">
+      <h2>Sample Data & Assets</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Format</th>
+            <th>Highlights</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>financial_statements.csv</code></td>
+            <td>CSV</td>
+            <td>Multi-period income statement, balance sheet, and cash flow data (2023–2024) supporting ratio analysis and valuation exercises.</td>
+          </tr>
+          <tr>
+            <td><code>portfolio_holdings.json</code></td>
+            <td>JSON</td>
+            <td>Detailed holdings, bond allocations, and performance metrics for an investment portfolio, ideal for reporting use cases.</td>
+          </tr>
+          <tr>
+            <td><code>budget_template.csv</code></td>
+            <td>CSV</td>
+            <td>Department-level quarterly budgets with actuals, variances, and variance percentages for spreadsheet automation demos.</td>
+          </tr>
+          <tr>
+            <td><code>quarterly_metrics.json</code></td>
+            <td>JSON</td>
+            <td>SaaS KPIs—ARR, MRR, churn, CAC, LTV, product releases—suited for dashboarding and board-report workflows.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Visual aids in <code>assets/</code> (e.g., progressive disclosure diagrams, skills bundling schematics) complement documentation and slideware.</p>
+    </section>
+
+    <section id="operations" class="card">
+      <h2>Operational Guidance & Beta Requirements</h2>
+      <ul>
+        <li><strong>SDK & namespace:</strong> Requires Anthropic Python SDK ≥ 0.71.0 with Skills support; all operations use the <code>client.beta</code> namespace.</li>
+        <li><strong>Beta headers:</strong> Pass per-request via <code>betas=["code-execution-2025-08-25", "files-api-2025-04-14", "skills-2025-10-02"]</code> rather than default headers.</li>
+        <li><strong>Tools:</strong> Include <code>{"type": "code_execution_20250825", "name": "code_execution"}</code> on every Skills-enabled message call.</li>
+        <li><strong>Files API:</strong> Use <code>client.beta.files.download(...).read()</code> and <code>file_info.size_bytes</code> to avoid legacy attribute errors.</li>
+        <li><strong>Runtime expectations:</strong> Notebook guidance sets user expectations around 1–2 minute generation times for Excel/PPTX/PDF outputs.</li>
+        <li><strong>Environment setup:</strong> `.env` templating, `requirements.txt`, and virtual environment commands are provided; CLAUDE notes highlight selecting the correct kernel in Jupyter/VS Code.</li>
+      </ul>
+    </section>
+
+    <section id="observations" class="card">
+      <h2>Observations & Recommendations</h2>
+      <ol>
+        <li><strong>Directory expectations:</strong> Documentation references <code>outputs/</code> and <code>docs/</code> folders that are absent in the snapshot; clarify they are runtime-generated or include placeholders.</li>
+        <li><strong>Script placeholders:</strong> Manifest references to scripts (e.g., <code>calculate_ratios.py</code>, <code>apply_brand.py</code>) would benefit from committed stubs or documented interfaces.</li>
+        <li><strong>Version pinning:</strong> Surface the tested Anthropics SDK version in <code>requirements.txt</code> to prevent beta incompatibilities.</li>
+        <li><strong>Notebook status signals:</strong> Add progress indicators or changelog cells in notebooks two and three to guide readers.</li>
+        <li><strong>Validation automation:</strong> Wire <code>validate_skill_directory</code> into pre-commit or CI to catch structural issues before publishing skills.</li>
+        <li><strong>Security guidance:</strong> Expand docs with recommendations on handling sensitive financial data (e.g., redaction patterns, secure storage).</li>
+      </ol>
+    </section>
+
+    <section id="cheat-sheet" class="card">
+      <h2>Quick Reference Cheat Sheet</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Helper Function</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Publish a new skill</td>
+            <td><code>skill_utils.create_skill</code></td>
+            <td>Ensure <code>SKILL.md</code> starts with YAML front matter containing <code>name</code> and <code>description</code>.</td>
+          </tr>
+          <tr>
+            <td>Validate a skill directory</td>
+            <td><code>skill_utils.validate_skill_directory</code></td>
+            <td>Checks required files, front matter size (&lt; 1024 chars), file counts, and total size (&lt; 8 MB).</td>
+          </tr>
+          <tr>
+            <td>List custom skills</td>
+            <td><code>skill_utils.list_custom_skills</code></td>
+            <td>Pairs well with <code>print_skill_summary</code> for human-readable output.</td>
+          </tr>
+          <tr>
+            <td>Create a new version</td>
+            <td><code>skill_utils.create_skill_version</code></td>
+            <td>Upload modified scripts/resources while retaining historical versions.</td>
+          </tr>
+          <tr>
+            <td>Smoke test a skill</td>
+            <td><code>skill_utils.test_skill</code></td>
+            <td>Combines custom and Anthropic skills within a single container payload.</td>
+          </tr>
+          <tr>
+            <td>Download generated files</td>
+            <td><code>file_utils.download_all_files</code></td>
+            <td>Extracts file IDs, fetches binaries, and writes them to <code>outputs/</code>.</td>
+          </tr>
+          <tr>
+            <td>Inspect file metadata</td>
+            <td><code>file_utils.get_file_info</code></td>
+            <td>Returns filename, MIME type, <code>size_bytes</code>, creation timestamp, and downloadability.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    Generated from repository research on the Claude cookbooks <code>skills/</code> workspace.
+  </footer>
+</body>
+</html>
